@@ -1,0 +1,3 @@
+experiment_group,assigned_customers,total_contribution_margin,mean_contribution_per_user,standard_deviation
+control,20902,842317.9902,40.298439871782605,98.74276943115957
+free_delivery,21098,586968.5802,27.821053189875816,74.98577798492798

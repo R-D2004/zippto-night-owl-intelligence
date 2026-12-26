@@ -1,0 +1,3 @@
+order_period,unique_customers,total_orders,repeat_customers,avg_orders_per_customer,one_time_customers,repeat_customer_pct,one_time_customer_pct
+Day,36352,144383,29155,3.971803477112676,7197,80.20191461267606,19.798085387323944
+Night,8968,29343,7687,3.2719669937555755,1281,85.71587867975022,14.284121320249776

@@ -1,0 +1,3 @@
+order_period,late_orders,avg_late_minutes,median_late_minutes,max_late_minutes
+Day,48247,2.846353141127946,2.0,15.0
+Night,5777,2.474467716808032,2.0,12.0

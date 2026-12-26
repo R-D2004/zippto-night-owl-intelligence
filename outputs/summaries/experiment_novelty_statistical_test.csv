@@ -1,0 +1,2 @@
+metric,control_change,treatment_change,difference_in_change,t_statistic,p_value,ci_lower_95,ci_upper_95,statistically_significant
+Early-to-late weekly frequency change,0.003923069562721271,-0.01827187411129017,-0.02219494367401144,-7.632693863314158,2.347921843834108e-14,-0.027894445871286404,-0.016495441476736473,True

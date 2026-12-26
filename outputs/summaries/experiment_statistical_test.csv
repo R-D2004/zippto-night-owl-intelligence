@@ -1,0 +1,2 @@
+metric,control_mean,treatment_mean,absolute_lift,percentage_lift,t_statistic,p_value,ci_lower_95,ci_upper_95,statistically_significant
+Night orders per assigned user,0.6501291742416994,0.74670584889563,0.0965766746539306,14.85499781894516,6.391413745619907,1.6609750493178342e-10,0.06696001601422703,0.12619333329363416,True

@@ -1,0 +1,2 @@
+metric,control_mean,treatment_mean,absolute_difference,percentage_change,t_statistic,p_value,ci_lower_95,ci_upper_95,statistically_significant
+Contribution margin per assigned user,40.298439871782605,27.821053189875816,-12.47738668190679,-30.962455920393054,-14.573951809992465,5.502783936402812e-48,-14.15544819264367,-10.79932517116991,True

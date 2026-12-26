@@ -1,0 +1,2 @@
+metric,control_rate_pct,treatment_rate_pct,absolute_lift_pp,relative_lift_pct,chi_square_statistic,p_value,ci_lower_95_pp,ci_upper_95_pp,statistically_significant
+Night purchase conversion,21.17500717634676,21.528106929566786,0.3530997532200236,1.6675307369645127,0.7795478541670292,0.3772794577213918,-0.43070496866715013,1.1369044751071973,False

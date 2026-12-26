@@ -1,0 +1,9 @@
+issue,rows_affected,rows_before,rows_after,fix
+Exact duplicate rows,1133,340249,339116,Removed identical rows using drop_duplicates()
+Inconsistent city names,102281,339116,339116,Standardized city aliases using dictionary mapping
+Mixed UTC and IST timestamps,102044,339116,339116,Converted UTC to IST and localized app timestamps to IST
+Cross-system duplicate records,2569,339116,336547,Removed matching records after city and timestamp standardization
+Test orders,900,336547,335647,Removed artificial transactions flagged as test orders
+Cancelled orders,8661,335647,326986,Excluded cancelled orders from delivered-order analysis
+Separate refund transaction records,10005,326986,316981,Linked refunds to original delivered orders and calculated net GMV
+Missing promotional codes,259991,316981,316981,Retained missing promo codes as optional values
