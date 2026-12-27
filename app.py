@@ -361,6 +361,58 @@ def load_analysis_orders():
 
     return df
 
+@st.cache_data
+def load_enhanced_orders():
+    from io import BytesIO
+    from urllib.request import Request, urlopen
+
+    local_path = DATA_PATH / "dashboard_enhanced.csv.gz"
+
+    if local_path.exists():
+        df = pd.read_csv(
+            local_path,
+            compression="gzip"
+        )
+
+    else:
+        github_token = st.secrets["GITHUB_TOKEN"]
+
+        github_url = (
+            "https://api.github.com/repos/"
+            "R-D2004/zippto-dashboard-data/"
+            "contents/zippto_enhanced.gz?ref=main"
+        )
+
+        request = Request(
+            github_url,
+            headers={
+                "Authorization": f"Bearer {github_token}",
+                "Accept": "application/vnd.github.raw+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+                "User-Agent": "Zippto-Night-Owl"
+            }
+        )
+
+        with urlopen(request, timeout=60) as response:
+            compressed_data = response.read()
+
+        df = pd.read_csv(
+            BytesIO(compressed_data),
+            compression="gzip"
+        )
+
+    df["order_date"] = pd.to_datetime(
+        df["order_date"]
+    )
+
+    df["on_time"] = (
+        df["on_time"]
+        .astype(str)
+        .str.lower()
+        .eq("true")
+    )
+
+    return df
 
 analysis_orders = load_analysis_orders()
 
@@ -413,6 +465,7 @@ navigation_icons = {
     "Profitability & Break-Even": "₹",
     "Retention & Refunds": "↻",
     "Free-Delivery Experiment": "⚗",
+    "Interactive Performance Explorer": "▦",
     "Business Recommendations": "◇"
 }
 
@@ -473,7 +526,7 @@ Evaluating demand, operational performance and financial sustainability of night
 </div>
 
 <div>
-<div style="font-size: 23px; font-weight: 700; color: #22D3EE;">8</div>
+<div style="font-size: 23px; font-weight: 700; color: #22D3EE;">9</div>
 <div style="font-size: 12px; color: #94A3B8;">Analytical Modules</div>
 </div>
 
@@ -5290,6 +5343,644 @@ elif page == "Free-Delivery Experiment":
 # ============================================================
 # BUSINESS RECOMMENDATIONS
 # ============================================================
+
+elif page == "Interactive Performance Explorer":
+
+    st.header("Interactive Performance Explorer")
+
+    st.caption(
+        "Explore demand, customer behaviour, delivery "
+        "performance and profitability across multiple dimensions."
+    )
+
+    # Load enhanced dashboard dataset
+
+    try:
+        explorer_orders = load_enhanced_orders().copy()
+
+    except Exception:
+        st.error(
+            "Unable to load the enhanced dashboard dataset."
+        )
+        st.stop()
+
+    # --------------------------------------------------
+    # INTERACTIVE FILTERS
+    # --------------------------------------------------
+
+    st.subheader("Performance Filters")
+
+    cities = sorted(
+        explorer_orders["city"].unique().tolist()
+    )
+
+    hour_bands = [
+        "00:00-04:00",
+        "04:00-08:00",
+        "08:00-12:00",
+        "12:00-16:00",
+        "16:00-20:00",
+        "20:00-00:00"
+    ]
+
+    weeks = list(range(1, 9))
+
+    experiment_groups = [
+        "control",
+        "free_delivery"
+    ]
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+
+        explorer_cities = st.multiselect(
+            "Select Cities",
+            options=cities,
+            default=cities,
+            key="explorer_cities"
+        )
+
+        explorer_weeks = st.multiselect(
+            "Select Operating Weeks",
+            options=weeks,
+            default=weeks,
+            format_func=lambda x: f"Week {x}",
+            key="explorer_weeks"
+        )
+
+    with col2:
+
+        explorer_hours = st.multiselect(
+            "Select Hour Bands (IST)",
+            options=hour_bands,
+            default=hour_bands,
+            key="explorer_hours"
+        )
+
+        explorer_groups = st.multiselect(
+            "Select Experiment Groups",
+            options=experiment_groups,
+            default=experiment_groups,
+            format_func=lambda x: (
+                "Control"
+                if x == "control"
+                else "Free Delivery"
+            ),
+            key="explorer_groups"
+        )
+
+    if not all([
+        explorer_cities,
+        explorer_weeks,
+        explorer_hours,
+        explorer_groups
+    ]):
+
+        st.warning(
+            "Select at least one option in every filter."
+        )
+
+        st.stop()
+
+    filtered_orders = explorer_orders[
+        explorer_orders["city"].isin(explorer_cities)
+        & explorer_orders["hour_band"].isin(explorer_hours)
+        & explorer_orders["experiment_week"].isin(explorer_weeks)
+        & explorer_orders["experiment_group"].isin(explorer_groups)
+    ].copy()
+
+    # --------------------------------------------------
+    # FIXED STORE COST ALLOCATION
+    # --------------------------------------------------
+
+    NIGHT_STORE_COST = 2300
+
+    NIGHT_STORES_PER_CITY = {
+        "Bengaluru": 4,
+        "Mumbai": 4,
+        "Gurugram": 4,
+        "Hyderabad": 4
+    }
+
+    def calculate_explorer_fixed_cost(
+        selected_cities,
+        selected_weeks,
+        selected_hours,
+        selected_groups
+    ):
+
+        if "00:00-04:00" not in selected_hours:
+            return 0.0
+
+        total_fixed_cost = 0.0
+
+        for city in selected_cities:
+
+            for week in selected_weeks:
+
+                city_week_night = explorer_orders[
+                    explorer_orders["city"].eq(city)
+                    & explorer_orders["experiment_week"].eq(week)
+                    & explorer_orders["order_period"].eq("Night")
+                ]
+
+                full_cost = (
+                    NIGHT_STORES_PER_CITY[city]
+                    * 7
+                    * NIGHT_STORE_COST
+                )
+
+                if len(selected_groups) == len(experiment_groups):
+
+                    allocation_share = 1.0
+
+                elif len(city_week_night) > 0:
+
+                    allocation_share = (
+                        city_week_night["experiment_group"]
+                        .isin(selected_groups)
+                        .mean()
+                    )
+
+                else:
+
+                    allocation_share = (
+                        len(selected_groups)
+                        / len(experiment_groups)
+                    )
+
+                total_fixed_cost += (
+                    full_cost * allocation_share
+                )
+
+        return total_fixed_cost
+
+    # --------------------------------------------------
+    # DYNAMIC KPI CALCULATIONS
+    # --------------------------------------------------
+
+    def calculate_explorer_metrics(
+        data,
+        fixed_cost
+    ):
+
+        total_orders = len(data)
+
+        total_gmv = data["gmv"].sum()
+
+        contribution_margin = (
+            data["cm_before_store_cost"].sum()
+            - fixed_cost
+        )
+
+        customer_frequency = (
+            data.groupby("customer_id")
+            .size()
+        )
+
+        repeat_rate = (
+            customer_frequency.ge(2).mean() * 100
+            if len(customer_frequency) > 0
+            else np.nan
+        )
+
+        return {
+            "Orders": total_orders,
+
+            "GMV": total_gmv,
+
+            "AOV": (
+                total_gmv / total_orders
+                if total_orders > 0
+                else np.nan
+            ),
+
+            "Contribution Margin": contribution_margin,
+
+            "Margin per Order": (
+                contribution_margin / total_orders
+                if total_orders > 0
+                else np.nan
+            ),
+
+            "Repeat Rate (%)": repeat_rate,
+
+            "On-Time (%)": (
+                data["on_time"].mean() * 100
+                if total_orders > 0
+                else np.nan
+            ),
+
+            "Fixed Store Cost": fixed_cost
+        }
+
+    fixed_cost = calculate_explorer_fixed_cost(
+        explorer_cities,
+        explorer_weeks,
+        explorer_hours,
+        explorer_groups
+    )
+
+    metrics = calculate_explorer_metrics(
+        filtered_orders,
+        fixed_cost
+    )
+
+    def explorer_currency(value):
+
+        return (
+            format_currency(value)
+            if pd.notna(value)
+            else "N/A"
+        )
+
+    def explorer_percentage(value):
+
+        return (
+            f"{value:.2f}%"
+            if pd.notna(value)
+            else "N/A"
+        )
+
+    st.divider()
+
+    st.subheader("Filtered Performance Overview")
+
+    st.caption(
+        f"{len(filtered_orders):,} matching orders "
+        f"across {len(explorer_cities)} selected cities "
+        f"and {len(explorer_weeks)} operating weeks."
+    )
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric(
+        "Total Orders",
+        f'{metrics["Orders"]:,}'
+    )
+
+    col2.metric(
+        "Gross Merchandise Value",
+        explorer_currency(metrics["GMV"])
+    )
+
+    col3.metric(
+        "Average Order Value",
+        explorer_currency(metrics["AOV"])
+    )
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric(
+        "Contribution Margin per Order",
+        explorer_currency(metrics["Margin per Order"])
+    )
+
+    col2.metric(
+        "Repeat Purchase Rate",
+        explorer_percentage(metrics["Repeat Rate (%)"])
+    )
+
+    col3.metric(
+        "On-Time Delivery",
+        explorer_percentage(metrics["On-Time (%)"])
+    )
+
+    st.caption(
+        "Repeat rate measures the percentage of purchasing "
+        "customers with at least two orders within the "
+        "selected filters."
+    )
+
+    if filtered_orders.empty:
+
+        st.warning(
+            "No delivered orders match these filters. "
+            "Applicable fixed operating costs are still included."
+        )
+
+    # --------------------------------------------------
+    # FINANCIAL TRANSPARENCY
+    # --------------------------------------------------
+
+    st.divider()
+
+    st.subheader("Filtered Unit Economics")
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric(
+        "Contribution Before Store Costs",
+        explorer_currency(
+            filtered_orders["cm_before_store_cost"].sum()
+        )
+    )
+
+    col2.metric(
+        "Allocated Night Store Costs",
+        explorer_currency(fixed_cost)
+    )
+
+    col3.metric(
+        "Total Contribution Margin",
+        explorer_currency(
+            metrics["Contribution Margin"]
+        )
+    )
+
+    with st.expander("View KPI Definitions and Cost Methodology"):
+
+        st.markdown("""
+        **Orders:** Cleaned delivered orders matching the filters.
+
+        **GMV:** Gross merchandise value before refunds.
+
+        **AOV:** Gross GMV divided by delivered orders.
+
+        **Repeat rate:** Percentage of purchasing customers
+        with at least two orders within the filtered population.
+
+        **On-time delivery:** Percentage of delivered orders
+        completed within their promised delivery time.
+
+        **Net revenue:** 22% of GMV after discounts,
+        plus delivery fees.
+
+        **Contribution margin:** Net revenue minus rider,
+        packaging and applicable night-store costs.
+
+        **Fixed store costs:** INR 2,300 per enabled store
+        per night, including nights with zero orders.
+
+        **Experiment allocation:** Shared fixed costs are
+        allocated proportionally to night order volumes
+        within each city and week. If a city-week has no
+        night orders, costs are divided equally across groups.
+
+        This allocation is an accounting convention,
+        not a causal estimate of experiment-specific costs.
+        """)
+
+    # --------------------------------------------------
+    # CITY PERFORMANCE DRILL-DOWN
+    # --------------------------------------------------
+
+    st.divider()
+
+    st.subheader("City Performance Drill-Down")
+
+    city_records = []
+
+    for city in explorer_cities:
+
+        city_data = filtered_orders[
+            filtered_orders["city"].eq(city)
+        ]
+
+        city_fixed_cost = calculate_explorer_fixed_cost(
+            [city],
+            explorer_weeks,
+            explorer_hours,
+            explorer_groups
+        )
+
+        city_metrics = calculate_explorer_metrics(
+            city_data,
+            city_fixed_cost
+        )
+
+        city_records.append({
+            "City": city,
+            **city_metrics
+        })
+
+    city_performance = pd.DataFrame(city_records)
+
+    comparison_metric = st.selectbox(
+        "Select Comparison Metric",
+        options=[
+            "Orders",
+            "GMV",
+            "AOV",
+            "Contribution Margin",
+            "Margin per Order",
+            "Repeat Rate (%)",
+            "On-Time (%)"
+        ],
+        key="explorer_comparison_metric"
+    )
+
+    fig_explorer_city = px.bar(
+        city_performance,
+        x="City",
+        y=comparison_metric,
+        color="City",
+        color_discrete_sequence=[
+            "#22D3EE",
+            "#A78BFA",
+            "#38BDF8",
+            "#818CF8"
+        ],
+        text_auto=".2s",
+        title=f"{comparison_metric} by City"
+    )
+
+    fig_explorer_city.update_layout(
+        height=400,
+        showlegend=False
+    )
+
+    fig_explorer_city.update_traces(
+        textposition="outside"
+    )
+
+    st.plotly_chart(
+        fig_explorer_city,
+        use_container_width=True
+    )
+
+    st.dataframe(
+        city_performance.round(2),
+        use_container_width=True,
+        hide_index=True
+    )
+
+    # --------------------------------------------------
+    # DETAILED CITY EXPLORATION
+    # --------------------------------------------------
+
+    st.divider()
+
+    st.subheader("Detailed City Exploration")
+
+    drill_city = st.selectbox(
+        "Select City to Explore",
+        options=explorer_cities,
+        key="explorer_drill_city"
+    )
+
+    drill_orders = filtered_orders[
+        filtered_orders["city"].eq(drill_city)
+    ].copy()
+
+    hourly_records = []
+
+    for band in explorer_hours:
+
+        band_data = drill_orders[
+            drill_orders["hour_band"].eq(band)
+        ]
+
+        band_fixed_cost = calculate_explorer_fixed_cost(
+            [drill_city],
+            explorer_weeks,
+            [band],
+            explorer_groups
+        )
+
+        band_metrics = calculate_explorer_metrics(
+            band_data,
+            band_fixed_cost
+        )
+
+        hourly_records.append({
+            "Hour Band": band,
+            **band_metrics
+        })
+
+    hourly_performance = pd.DataFrame(hourly_records)
+
+    fig_explorer_hour = px.bar(
+        hourly_performance,
+        x="Hour Band",
+        y=comparison_metric,
+        text_auto=".2s",
+        title=f"{drill_city}: {comparison_metric} by Hour Band",
+        color_discrete_sequence=["#22D3EE"],
+        category_orders={
+            "Hour Band": hour_bands
+        }
+    )
+
+    fig_explorer_hour.update_layout(
+        height=400
+    )
+
+    fig_explorer_hour.update_traces(
+        textposition="outside"
+    )
+
+    st.plotly_chart(
+        fig_explorer_hour,
+        use_container_width=True
+    )
+
+    st.dataframe(
+        hourly_performance.round(2),
+        use_container_width=True,
+        hide_index=True
+    )
+
+    # --------------------------------------------------
+    # WEEKLY PERFORMANCE
+    # --------------------------------------------------
+
+    st.divider()
+
+    st.subheader("Weekly Performance Trends")
+
+    weekly_records = []
+
+    for week in sorted(explorer_weeks):
+
+        week_data = drill_orders[
+            drill_orders["experiment_week"].eq(week)
+        ]
+
+        week_fixed_cost = calculate_explorer_fixed_cost(
+            [drill_city],
+            [week],
+            explorer_hours,
+            explorer_groups
+        )
+
+        week_metrics = calculate_explorer_metrics(
+            week_data,
+            week_fixed_cost
+        )
+
+        weekly_records.append({
+            "Week": week,
+            **week_metrics
+        })
+
+    weekly_performance = pd.DataFrame(weekly_records)
+
+    fig_explorer_week = px.line(
+        weekly_performance,
+        x="Week",
+        y=comparison_metric,
+        markers=True,
+        title=f"{drill_city}: Weekly {comparison_metric}",
+        color_discrete_sequence=["#A78BFA"]
+    )
+
+    fig_explorer_week.update_layout(
+        height=380
+    )
+
+    fig_explorer_week.update_xaxes(
+        dtick=1
+    )
+
+    st.plotly_chart(
+        fig_explorer_week,
+        use_container_width=True
+    )
+
+    st.dataframe(
+        weekly_performance.round(2),
+        use_container_width=True,
+        hide_index=True
+    )
+
+    # --------------------------------------------------
+    # AGGREGATED DATA EXPORT
+    # --------------------------------------------------
+
+    st.divider()
+
+    st.subheader("Export Filtered Insights")
+
+    col1, col2, col3 = st.columns(3)
+
+    with col1:
+
+        st.download_button(
+            "Download City Analysis",
+            data=city_performance.to_csv(index=False),
+            file_name="filtered_city_performance.csv",
+            mime="text/csv"
+        )
+
+    with col2:
+
+        st.download_button(
+            "Download Hour Band Analysis",
+            data=hourly_performance.to_csv(index=False),
+            file_name="filtered_hour_performance.csv",
+            mime="text/csv"
+        )
+
+    with col3:
+
+        st.download_button(
+            "Download Weekly Analysis",
+            data=weekly_performance.to_csv(index=False),
+            file_name="filtered_weekly_performance.csv",
+            mime="text/csv"
+        )
 
 elif page == "Business Recommendations":
 
