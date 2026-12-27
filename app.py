@@ -310,10 +310,43 @@ except (FileNotFoundError, pd.errors.ParserError) as error:
 
 @st.cache_data
 def load_analysis_orders():
+    from io import BytesIO
+    from urllib.request import Request, urlopen
 
-    df = pd.read_csv(
-        DATA_PATH / "dashboard_orders.csv.gz"
-    )
+    local_path = DATA_PATH / "dashboard_orders.csv.gz"
+
+    if local_path.exists():
+        df = pd.read_csv(
+            local_path,
+            compression="gzip"
+        )
+
+    else:
+        github_token = st.secrets["GITHUB_TOKEN"]
+
+        github_url = (
+            "https://api.github.com/repos/"
+            "R-D2004/zippto-dashboard-data/"
+            "contents/zippto_dashboard.gz?ref=main"
+        )
+
+        request = Request(
+            github_url,
+            headers={
+                "Authorization": f"Bearer {github_token}",
+                "Accept": "application/vnd.github.raw+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+                "User-Agent": "Zippto-Night-Owl"
+            }
+        )
+
+        with urlopen(request, timeout=60) as response:
+            compressed_data = response.read()
+
+        df = pd.read_csv(
+            BytesIO(compressed_data),
+            compression="gzip"
+        )
 
     df["order_date"] = pd.to_datetime(
         df["order_date"]
